@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 88" width="176" height="88">
+    <path d="M30 14h22l10 10v36a3 3 0 0 1-3 3H30a3 3 0 0 1-3-3V17a3 3 0 0 1 3-3z" fill="#2d2d30" stroke="#9d9d9d" stroke-width="2" />
+    <path d="M20 24h22l10 10v36a3 3 0 0 1-3 3H20a3 3 0 0 1-3-3V27a3 3 0 0 1 3-3z" fill="#1e3a26" stroke="#4ec97b" stroke-width="2" />
+    <path d="M42 24v10h10" fill="none" stroke="#4ec97b" stroke-width="2" />
+    <text x="34.5" y="58" fill="#e0e0e0" font-size="12" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle">CSV</text>
+    <path d="M74 44L104 17" stroke="#e0e0e0" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="106" cy="17" r="3.5" fill="#e0e0e0" />
+    <path d="M74 44L104 44" stroke="#e0e0e0" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="106" cy="44" r="3.5" fill="#e0e0e0" />
+    <path d="M74 44L104 71" stroke="#e0e0e0" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="106" cy="71" r="3.5" fill="#e0e0e0" />
+    <rect x="118" y="6" width="40" height="22" rx="6" fill="#12384d" stroke="#4fc1ff" stroke-width="2" />
+    <text x="138" y="20.96" fill="#e0e0e0" font-size="11" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle">BU</text>
+    <rect x="118" y="33" width="40" height="22" rx="6" fill="#12384d" stroke="#4fc1ff" stroke-width="2" />
+    <text x="138" y="47.96" fill="#e0e0e0" font-size="11" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle">BU</text>
+    <rect x="118" y="60" width="40" height="22" rx="6" fill="#12384d" stroke="#4fc1ff" stroke-width="2" />
+    <text x="138" y="74.96" fill="#e0e0e0" font-size="11" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle">BU</text>
+</svg>

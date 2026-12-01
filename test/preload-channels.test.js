@@ -43,3 +43,8 @@ test('preload inlined JOB_KIND matches the shared source of truth', () => {
         );
     }
 });
+
+test('preload resolves dropped files through webUtils', () => {
+    assert.match(preloadSource, /webUtils \} = require\('electron'\)/);
+    assert.match(preloadSource, /getDroppedFilePath: \(file\) => webUtils\.getPathForFile\(file\)/);
+});

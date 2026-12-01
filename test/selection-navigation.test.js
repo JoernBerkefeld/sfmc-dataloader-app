@@ -663,7 +663,14 @@ for (const screen of ['import', 'export']) {
             ok: true,
             items: [{ key: 'KEY', name: 'KEY' }],
         });
-        for (const file of ['forms.js', 'bu-picker.js', 'de-selector.js', `screens/${screen}.js`]) {
+        context.McFileDrop = { install() {} };
+        for (const file of [
+            'forms.js',
+            'bu-picker.js',
+            'de-selector.js',
+            'import-type-picker.js',
+            `screens/${screen}.js`,
+        ]) {
             load(file);
         }
         context.McScreens[screen].mount(element('host'));
@@ -755,9 +762,13 @@ for (const screen of ['import', 'export']) {
                 ),
             );
         } else {
-            const mode = nodes.find((node) => node.tag === 'select');
-            mode.value = 'crossApi';
-            await mode.emit('change');
+            const radios = nodes.filter((node) => node.type === 'radio');
+            assert.equal(radios.length, 4);
+            assert.equal(radios.find((radio) => radio.checked).value, 'singleDe');
+            const crossApi = radios.find((radio) => radio.value === 'crossApi');
+            crossApi.checked = true;
+            await crossApi.emit('change');
+            assert.equal(radios.filter((radio) => radio.checked).length, 1);
         }
         await loadButton.emit('click');
         checklist.firstElementChild.firstElementChild.checked = true;
@@ -945,6 +956,16 @@ test('file picker lists every selected path and replaces only after a new select
     assert.equal(paths().length, 1);
     assert.match(paths()[0].textContent, /replacement.csv/);
     assert.deepEqual([...picker.getFiles()], ['F:/replacement.csv']);
+    // Dropped files are added to the selection, without duplicates.
+    picker.addFiles([
+        { path: 'F:/dropped.json', size: 5 },
+        { path: 'F:/replacement.csv', size: 40 },
+    ]);
+    assert.deepEqual(structuredClone(picker.getSizedFiles()), [
+        { path: 'F:/replacement.csv', size: 40 },
+        { path: 'F:/dropped.json', size: 5 },
+    ]);
+    assert.equal(paths().length, 2);
 });
 
 test('remove and clear files update summary and preserve frozen submitted paths', async () => {
@@ -1209,6 +1230,8 @@ test('all cached screen starts follow active jobs throughout navigation', async 
     context.McChangelog = { init() {} };
     load('forms.js');
     load('job-runner.js');
+    load('import-type-picker.js');
+    context.McFileDrop = { install() {} };
     for (const screen of ['connections', 'export', 'import']) {
         load(`screens/${screen}.js`);
     }
@@ -1256,7 +1279,7 @@ test('picker controls have accessible names without changing their public APIs',
         Object.keys(files)
             .toSorted((a, b) => a.localeCompare(b))
             .join(','),
-        'getFiles,getSizedFiles,wrap',
+        'addFiles,getFiles,getSizedFiles,wrap',
     );
     const nodes = descendants(files.wrap);
     assert.equal(

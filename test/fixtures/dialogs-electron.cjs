@@ -82,7 +82,7 @@ async function main() {
                 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
             );
         };
-        for (const file of ['ui.js', 'forms.js']) {
+        for (const file of ['ui.js', 'forms.js', 'import-type-picker.js', 'file-drop.js']) {
             await run(fs.readFileSync(path.join(__dirname, '../../src/renderer', file), 'utf8'));
         }
         await run(String.raw`
@@ -96,9 +96,10 @@ async function main() {
             globalThis.mcdata = {
                 JOB_KIND: { IMPORT: 'import', IMPORT_CROSS_BU: 'importCrossBu' },
                 getSettings: async () => ({}),
+                getDroppedFilePath: file => file.name === 'virtual.csv' ? '' : 'C:/dropped/' + file.name,
                 setTelemetryConsent: async value => { saved.push(value); return { consent: value, persistence: { saved: !globalThis.failSave } }; },
             };
-            McForms.filePicker = () => ({ wrap: document.createElement('div'), getFiles: () => paths, getSizedFiles: () => [] });
+            McForms.filePicker = () => ({ wrap: document.createElement('div'), getFiles: () => paths, getSizedFiles: () => [], addFiles: added => { globalThis.added = added; } });
             globalThis.McBuPicker = class {
                 element = document.createElement('div');
                 constructor(options) {
@@ -129,15 +130,22 @@ async function main() {
         await run(String.raw`
             McScreens.import.mount(document.querySelector('main'));
             globalThis.start = [...document.querySelectorAll('button')].find(node => node.textContent === 'Start import');
-            globalThis.mode = document.querySelector('select');
+            globalThis.selectType = value => document.querySelector('.type-picker input[value=' + value + ']').click();
+            globalThis.selectedTypes = () => [...document.querySelectorAll('.type-picker input:checked')].map(node => node.value);
+            globalThis.drag = (type, names, target = document.body) => {
+                const dataTransfer = new DataTransfer();
+                for (const name of names) dataTransfer.items.add(new File(['id'], name));
+                const event = new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true });
+                target.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
             document.querySelectorAll('input[type=checkbox]')[1].checked = true;
             document.querySelector('textarea').value = 'Org/One\nOrg/Two';
         `);
         for (const mode of ['singleDe', 'singleFile', 'crossApi', 'crossFile']) {
             for (const dismissal of ['cancel', 'escape', 'authorize']) {
                 await run(`
-                    mode.value = ${JSON.stringify(mode)};
-                    mode.dispatchEvent(new Event('change'));
+                    selectType(${JSON.stringify(mode)});
                     start.focus(); start.click(); start.click();
                 `);
                 assert.equal(await run('document.querySelectorAll("dialog[open]").length'), 1);
@@ -220,6 +228,77 @@ async function main() {
             }
         }
         assert.equal(await run('jobs.length'), 4);
+
+        // Cards: one tab stop, arrow keys move the selection.
+        await run(`selectType('singleDe'); document.querySelector('.type-picker input').focus();`);
+        await key('Right');
+        assert.deepEqual(await run('selectedTypes()'), ['singleFile']);
+        assert.equal(
+            await run(String.raw`document.querySelectorAll(".type-picker img[alt=\"\"]").length`),
+            4,
+        );
+
+        // File drop: file-based types take the files without a question.
+        const frame = () => run('new Promise(resolve => requestAnimationFrame(resolve))');
+        const overlayShown = () => run('!document.querySelector(".drop-overlay").hidden');
+        const dropped = (...names) =>
+            names.map((name) => ({ path: 'C:/dropped/' + name, size: 2 }));
+        for (const type of ['singleFile', 'crossFile']) {
+            await run(`added = undefined; selectType('${type}');`);
+            assert.equal(await run(`drag('dragover', ['a.csv'])`), true);
+            assert.equal(await overlayShown(), true);
+            assert.equal(
+                await run(
+                    `drag('drop', ['a.CSV', 'b.tsv', 'c.json', 'd.xlsx', 'virtual.csv'], document.querySelector('textarea'))`,
+                ),
+                true,
+            );
+            assert.equal(await overlayShown(), false);
+            assert.equal(await run('document.querySelectorAll("dialog").length'), 0);
+            assert.deepEqual(await run('added'), dropped('a.CSV', 'b.tsv', 'c.json'));
+            assert.match(
+                await run('document.querySelector("#toasts").lastElementChild.textContent'),
+                /d\.xlsx, virtual\.csv$/,
+            );
+            assert.deepEqual(await run('selectedTypes()'), [type]);
+        }
+        // Other types ask first; cancelling keeps both the type and the files.
+        for (const type of ['singleDe', 'crossApi']) {
+            for (const answer of ['cancel', 'escape', 'singleFile', 'crossFile']) {
+                await run(`added = undefined; selectType('${type}'); drag('drop', ['a.csv']);`);
+                assert.equal(await run('document.querySelectorAll("dialog[open]").length'), 1);
+                await assertModalColors(['h2', '.type-card-title']);
+                // A second drop must not stack another question.
+                assert.equal(await run(`drag('dragover', ['b.csv'])`), true);
+                assert.equal(await overlayShown(), false);
+                await run(`drag('drop', ['b.csv'])`);
+                assert.equal(await run('document.querySelectorAll("dialog").length'), 1);
+                if (answer === 'escape') {
+                    await key('Escape');
+                } else {
+                    const index = { singleFile: 0, crossFile: 1, cancel: 2 }[answer];
+                    await run(`document.querySelectorAll('dialog button')[${index}].click()`);
+                }
+                await frame();
+                assert.equal(await run('document.querySelectorAll("dialog").length'), 0);
+                const isChosen = answer.endsWith('File');
+                assert.deepEqual(await run('selectedTypes()'), [isChosen ? answer : type]);
+                assert.deepEqual(
+                    (await run('globalThis.added')) ?? undefined,
+                    isChosen ? dropped('a.csv') : undefined,
+                );
+            }
+        }
+        // On another tab, files are refused but must not replace the app either.
+        await run(`added = undefined; document.querySelector('main').hidden = true;`);
+        assert.equal(await run(`drag('dragover', ['a.csv'])`), true);
+        assert.equal(await overlayShown(), false);
+        assert.equal(await run(`drag('drop', ['a.csv'])`), true);
+        assert.equal((await run('globalThis.added')) ?? undefined, undefined);
+        // Dragging text inside the app stays untouched.
+        await run(`document.querySelector('main').hidden = false;`);
+        assert.equal(await run(`drag('dragover', [])`), false);
+
         for (const choice of ['escape', 'no', 'yes']) {
             await run(
                 `document.querySelector('#outside').focus(); globalThis.consentDone = false; void McSettings.initConsentGate().then(() => { consentDone = true; });`,
@@ -436,6 +515,36 @@ async function main() {
         await run('new Promise(resolve => requestAnimationFrame(resolve))');
         assert.equal(await run('acknowledgements'), 2);
         assert.equal(await run('document.querySelectorAll(".changelog-modal").length'), 0);
+        // The real page and preload: a missing script tag or picture must fail here.
+        const realPage = new BrowserWindow({
+            show: false,
+            webPreferences: {
+                preload: path.join(__dirname, '../../src/preload/preload.js'),
+                contextIsolation: true,
+                nodeIntegration: false,
+                sandbox: true,
+            },
+        });
+        await realPage.loadFile(path.join(__dirname, '../../src/renderer/index.html'));
+        const page = await realPage.webContents.executeJavaScript(`(async () => {
+            document.querySelector('.tab[data-view=import]').click();
+            const images = [...document.querySelectorAll('.type-card-image')];
+            await Promise.all(images.map((image) => image.decode()));
+            return {
+                widths: images.map((image) => image.naturalWidth),
+                sources: new Set(images.map((image) => image.src)).size,
+                hasOverlay: document.querySelectorAll('.drop-overlay').length,
+                path: mcdata.getDroppedFilePath(new File(['x'], 'a.csv')),
+            };
+        })()`);
+        assert.equal(page.widths.length, 4);
+        assert.ok(page.widths.every((width) => width > 0));
+        assert.equal(page.sources, 4);
+        assert.equal(page.hasOverlay, 1);
+        // A file that is not on disk has no path.
+        assert.equal(page.path, '');
+        realPage.destroy();
+
         console.log(
             'DIALOGS_ELECTRON_OK: 4 modes; invalid/cancel/Escape/Enter; frozen targets; native focus/inertness; consent',
         );

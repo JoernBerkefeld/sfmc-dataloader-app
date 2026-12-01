@@ -47,6 +47,26 @@
     const MAX_DISPLAY_LINES = 1000;
     const MAX_DISPLAY_BYTES = 512 * 1024;
     const MAX_LINE_BYTES = 8 * 1024;
+    const MAX_OUTCOME_LENGTH = 16 * 1024;
+
+    // Written by sfmc-dataloader/lib/import-outcome.mjs, one line per import job.
+    const LOG_PREFIX = /^.{1,24}?\b(?:info|warn|error): /;
+    const OUTCOME_LINE = /^Import (completed|problem): (.+)$/s;
+
+    /**
+     * Reads a result from the full log line, before the log panel shortens it.
+     *
+     * @param {object} payload
+     * @returns {{ outcome?: { kind: string, text: string }, errorText?: string }}
+     */
+    function readResult(payload) {
+        const text = String(payload.line).slice(0, MAX_OUTCOME_LENGTH).replace(LOG_PREFIX, '');
+        const match = OUTCOME_LINE.exec(text);
+        return {
+            ...(match && { outcome: { kind: match[1], text: match[2] } }),
+            ...(payload.level === 'error' && { errorText: text }),
+        };
+    }
 
     class JobRunner {
         static #activeRunner;
@@ -107,6 +127,12 @@
          * @type {HTMLButtonElement}
          */
         #cancelButton;
+        /**
+         * @type {Record<string, { root: HTMLElement, list: HTMLElement }>}
+         */
+        #outcomes = {};
+        #hasProblem = false;
+        #lastError = '';
 
         /**
          * @param {{ view?: string, label?: string }} [options]
@@ -201,8 +227,55 @@
                 text: 'Older output was discarded or an oversized line was truncated; showing recent output only.',
             });
             this.#logNotice.hidden = true;
-            root.append(bar, this.#status, controls, this.#logNotice, this.#log);
+            for (const [kind, title, role] of [
+                ['problem', 'What did not work', 'alert'],
+                ['completed', 'What worked', 'status'],
+            ]) {
+                const area = element('div', {
+                    class: 'job-outcome job-outcome-' + kind,
+                    attrs: { role },
+                });
+                area.hidden = true;
+                const list = element('ul');
+                area.append(element('h3', { text: title }), list);
+                this.#outcomes[kind] = { root: area, list };
+            }
+            root.append(
+                bar,
+                this.#status,
+                this.#outcomes.problem.root,
+                this.#outcomes.completed.root,
+                controls,
+                this.#logNotice,
+                this.#log,
+            );
             return root;
+        }
+
+        /**
+         * Adds a result to its own area, so failures and successes are never mixed.
+         *
+         * @param {string} kind - `problem` or `completed`
+         * @param {string} text
+         * @returns {void}
+         */
+        #addOutcome(kind, text) {
+            const { root, list } = this.#outcomes[kind];
+            list.append(element('li', { text }));
+            root.hidden = false;
+            this.#hasProblem ||= kind === 'problem';
+        }
+
+        /**
+         * @returns {void}
+         */
+        #clearOutcomes() {
+            for (const { root, list } of Object.values(this.#outcomes)) {
+                clear(list);
+                root.hidden = true;
+            }
+            this.#hasProblem = false;
+            this.#lastError = '';
         }
 
         /**
@@ -358,7 +431,7 @@
                         globalObject.mcdata[name]((payload) => {
                             const isLog = name === 'onJobLog';
                             if (isLog) {
-                                payload = this.#boundedLog(payload);
+                                payload = { ...this.#boundedLog(payload), ...readResult(payload) };
                             }
                             if (this.#starting) {
                                 const bytes = isLog ? (payload.line.length + 1) * 2 : 0;
@@ -370,9 +443,13 @@
                                         this.#earlyLogCount > MAX_PENDING_LINES ||
                                         this.#earlyLogBytes > MAX_PENDING_BYTES
                                     ) {
+                                        // Results must reach their area even when old output is dropped.
                                         const index = this.#pendingEvents.findIndex(
-                                            (event) => event.isLog,
+                                            (event) => event.isLog && !event.payload.outcome,
                                         );
+                                        if (index === -1) {
+                                            break;
+                                        }
                                         const [removed] = this.#pendingEvents.splice(index, 1);
                                         this.#earlyLogBytes -= removed.bytes;
                                         this.#earlyLogCount--;
@@ -393,6 +470,10 @@
 
                     this.#droppedOutput ||= payload.truncated;
                     this.#appendLog(payload.level, payload.line);
+                    if (payload.outcome) {
+                        this.#addOutcome(payload.outcome.kind, payload.outcome.text);
+                    }
+                    this.#lastError = payload.errorText ?? this.#lastError;
                 }),
                 mc.onJobProgress((payload) => {
                     if (payload.jobId !== this.#jobId) {
@@ -425,7 +506,10 @@
                     const isSucceeded = payload.exitCode === 0;
                     this.#status.textContent = isSucceeded
                         ? 'Completed successfully.'
-                        : `Finished with exit code ${payload.exitCode}.`;
+                        : 'Finished with errors.';
+                    if (!isSucceeded && !this.#hasProblem && this.#lastError) {
+                        this.#addOutcome('problem', this.#lastError);
+                    }
                     toast(
                         isSucceeded ? 'Job completed.' : 'Job finished with errors.',
                         isSucceeded ? 'success' : 'warn',
@@ -437,10 +521,11 @@
                         return;
                     }
                     this.#setProgress(0);
-                    this.#status.textContent = 'Error: ' + payload.message;
+                    this.#status.textContent = 'Stopped because of an error.';
                     this.#status.classList.add('error');
+                    this.#addOutcome('problem', payload.message);
                     this.#appendLog('error', payload.message);
-                    toast('Job failed: ' + payload.message, 'error', 8000);
+                    toast('Job stopped because of an error.', 'error', 8000);
                     finish({ ok: false, error: payload.message });
                 }),
             );
@@ -470,6 +555,7 @@
                 return;
             }
             this.#clearLogs();
+            this.#clearOutcomes();
             this.#setProgress(0);
             this.#status.textContent = 'Idle.';
             this.#cancelButton.setAttribute('disabled', 'true');
@@ -491,6 +577,7 @@
             this.#starting = true;
             this.#pendingEvents = [];
             this.#clearLogs();
+            this.#clearOutcomes();
             this.#setProgress(-1);
             this.#status.textContent = 'Starting…';
             this.#status.classList.remove('error');

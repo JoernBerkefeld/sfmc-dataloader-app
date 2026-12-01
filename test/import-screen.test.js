@@ -9,12 +9,44 @@ const { JOB_KIND } = require('../src/shared/channels');
 const { buildMcdataArgv } = require('../src/shared/build-argv');
 const fileSize = require('../src/shared/file-size');
 
+/**
+ * Stand-in for the card picker; notifies listeners like the real one.
+ *
+ * @param {(tag: string) => object} element
+ * @param {(picker: object) => void} onCreate
+ * @returns {Function}
+ */
+function createTypePicker(element, onCreate) {
+    return class {
+        #value;
+        #listeners = [];
+        element = element('types');
+        constructor(value) {
+            this.#value = value;
+            onCreate(this);
+        }
+        get value() {
+            return this.#value;
+        }
+        set value(value) {
+            this.#value = value;
+            for (const listener of this.#listeners) {
+                listener();
+            }
+        }
+        onChange(listener) {
+            this.#listeners.push(listener);
+        }
+    };
+}
+
 function mountAdvisoryScreen({ alertResult, cancelAtStart = false } = {}) {
     const nodes = [];
     const jobs = [];
     const alerts = [];
     const toasts = [];
     let activeListener;
+    let mode;
     let runButton;
     let reentrantClick;
     const element = (tag, options = {}) => {
@@ -42,6 +74,9 @@ function mountAdvisoryScreen({ alertResult, cancelAtStart = false } = {}) {
     };
     const context = vm.createContext({
         document: { body: element('body') },
+        McImportTypePicker: createTypePicker(element, (picker) => {
+            mode = picker;
+        }),
         McUI: {
             element,
             toast: (message) => {
@@ -68,6 +103,7 @@ function mountAdvisoryScreen({ alertResult, cancelAtStart = false } = {}) {
                 getSizedFiles: () => [{ path: 'large.csv', size: fileSize.LARGE_FILE_WARN_BYTES }],
             }),
         },
+        McFileDrop: { install() {} },
         McBuPicker: class {
             element = element('picker');
             onChange() {}
@@ -114,9 +150,7 @@ function mountAdvisoryScreen({ alertResult, cancelAtStart = false } = {}) {
         context,
     );
     context.McScreens.import.mount(element('container'));
-    const mode = nodes.find((node) => node.tag === 'select');
     mode.value = 'singleFile';
-    mode.listeners.change();
     return {
         nodes,
         jobs,
@@ -196,7 +230,6 @@ test('imports without file paths do not show the size advisory', async () => {
     const screen = mountAdvisoryScreen();
     for (const mode of ['singleDe', 'crossApi']) {
         screen.mode.value = mode;
-        screen.mode.listeners.change();
         await screen.click();
     }
     assert.equal(screen.jobs.length, 2);
@@ -204,10 +237,10 @@ test('imports without file paths do not show the size advisory', async () => {
 });
 
 test('import checkbox defaults on and routes checked state across import modes', async () => {
-    const selects = [];
     const checks = [];
     const jobs = [];
     const nodes = [];
+    let typePicker;
     let runButton;
     const element = (tag) => {
         const node = {
@@ -226,13 +259,15 @@ test('import checkbox defaults on and routes checked state across import modes',
         return node;
     };
     const context = vm.createContext({
+        McImportTypePicker: createTypePicker(element, (picker) => {
+            typePicker = picker;
+        }),
         McUI: { element, toast: (message) => assert.fail(message) },
         McForms: {
             field: () => element('field'),
             select: (_options, value) => {
                 const node = element('select');
                 node.value = value;
-                selects.push(node);
                 return node;
             },
             checkbox: (label, checked) => {
@@ -252,6 +287,7 @@ test('import checkbox defaults on and routes checked state across import modes',
                 getSizedFiles: () => [],
             }),
         },
+        McFileDrop: { install() {} },
         McBuPicker: class {
             element = element('picker');
             onChange() {}
@@ -297,8 +333,7 @@ test('import checkbox defaults on and routes checked state across import modes',
     assert.equal(buildMcdataArgv(jobs.at(-1)).includes('--no-skip-empty-lines'), true);
     checkbox.input.checked = true;
     for (const mode of ['singleDe', 'singleFile', 'crossFile', 'crossApi', 'singleDe']) {
-        selects[0].value = mode;
-        selects[0].listeners.change();
+        typePicker.value = mode;
         await runButton.listeners.click();
         const isExpected = mode !== 'crossApi';
         assert.equal(jobs.at(-1).skipEmptyLines, isExpected);

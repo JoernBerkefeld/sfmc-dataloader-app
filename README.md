@@ -82,8 +82,20 @@ only: it does not validate the keys against every other source BU. Cross-BU API
 imports use the source BU list; single-BU key imports use the target BU list and
 require matching local export files.
 
+The **Import** screen shows the four import types as cards with a picture and a short
+explanation. While this screen is open, you can drop CSV, TSV and JSON files anywhere
+in the window. If the selected import type does not use files, the app asks whether to
+import them into one or several Business Units; **Cancel** changes nothing. Other file
+types are not added, and the app names them.
+
+When a job runs, **What did not work** and **What worked** are separate areas above the
+log. They fill while the import runs and stay visible if it stops early or is
+cancelled. The separate list of successful imports, the check for missing Data
+Extensions and the UTF-8 check need a loader version newer than 4.1.0.
+
 File imports show every selected file with **Remove** and **Clear files** controls.
-Browsing replaces the selection; cancelling the picker preserves it. A file of
+Dropped files are added to the selection, without duplicates. Browsing replaces the
+selection; cancelling the picker preserves it. A file of
 **1 GiB or larger** triggers a separate informational notice: **Large imports can
 take a long time.** It has only **OK**; dismissing it continues without cancelling
 the import. Any subsequent destructive confirmation remains independently

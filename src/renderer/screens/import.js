@@ -9,6 +9,69 @@
     const { field, select, checkbox, button, filePicker } = globalObject.McForms;
     const { JOB_KIND } = globalObject.mcdata;
 
+    const FILE_EXTENSIONS = ['csv', 'tsv', 'json'];
+    const FILE_TYPES = new Set(['singleFile', 'crossFile']);
+
+    /**
+     * Asks where dropped files should go when the selected import type uses no files.
+     *
+     * @param {number} count
+     * @returns {Promise.<string>} chosen import type, or an empty string when cancelled
+     */
+    function askFileType(count) {
+        return new Promise((resolve) => {
+            const previousFocus = document.activeElement;
+            const dialog = /** @type {HTMLDialogElement} */ (
+                element('dialog', {
+                    class: 'modal type-dialog',
+                    attrs: { 'aria-labelledby': 'drop-title' },
+                })
+            );
+            let chosen = '';
+            const choices = element('div', { class: 'type-grid' });
+            for (const type of FILE_TYPES) {
+                const choice = element('button', {
+                    class: 'type-card',
+                    attrs: { type: 'button' },
+                });
+                choice.append(globalObject.McImportTypePicker.createContent(type));
+                choice.addEventListener('click', () => {
+                    chosen = type;
+                    dialog.close();
+                });
+                choices.append(choice);
+            }
+            const cancel = button('Cancel', { variant: 'btn-secondary' });
+            cancel.addEventListener('click', () => dialog.close());
+            const actions = element('div', { class: 'modal-actions' });
+            actions.append(cancel);
+            dialog.append(
+                element('h2', {
+                    text:
+                        count === 1
+                            ? 'Where do you want to import this file?'
+                            : `Where do you want to import these ${count} files?`,
+                    attrs: { id: 'drop-title' },
+                }),
+                choices,
+                actions,
+            );
+            dialog.addEventListener(
+                'close',
+                () => {
+                    dialog.remove();
+                    if (previousFocus?.isConnected) {
+                        previousFocus.focus();
+                    }
+                    resolve(chosen);
+                },
+                { once: true },
+            );
+            document.body.append(dialog);
+            dialog.showModal();
+        });
+    }
+
     /**
      * Confirms only the frozen job displayed in a native, keyboard-modal dialog.
      *
@@ -106,16 +169,7 @@
         const root = element('div', { class: 'screen' });
         root.append(element('h2', { text: 'Import Data' }));
 
-        const modeSelect = select(
-            [
-                { value: 'singleDe', label: 'Single BU — from Data Extension export files' },
-                { value: 'singleFile', label: 'Single BU — from specific files' },
-                { value: 'crossApi', label: 'Cross-BU — copy DE from source to targets (API)' },
-                { value: 'crossFile', label: 'Cross-BU — import files into targets' },
-            ],
-            'singleDe',
-        );
-        const modeField = field('Import type', modeSelect);
+        const typePicker = new globalObject.McImportTypePicker('singleDe');
 
         const targetPicker = new globalObject.McBuPicker({
             label: 'Target Business Unit',
@@ -135,15 +189,63 @@
         });
 
         const deSelector = new globalObject.McDeSelector({
-            getContext: () => modeSelect.value,
+            getContext: () => typePicker.value,
             getCredBu: () =>
-                modeSelect.value === 'crossApi' ? fromPicker.getValue() : targetPicker.getValue(),
+                typePicker.value === 'crossApi' ? fromPicker.getValue() : targetPicker.getValue(),
         });
 
         targetPicker.onChange(() => deSelector.invalidate());
         fromPicker.onChange(() => deSelector.invalidate());
-        const files = filePicker({ extensions: ['csv', 'tsv', 'json'] });
-        const filesField = field('Files to import', files.wrap);
+        const files = filePicker({ extensions: FILE_EXTENSIONS });
+        const filesField = field(
+            'Files to import',
+            files.wrap,
+            'You can also drop files anywhere in this window.',
+        );
+
+        /**
+         * Adds dropped files to the selection, asking for a file-based import type if needed.
+         *
+         * @param {File[]} dropped
+         * @returns {Promise.<void>}
+         */
+        async function addDroppedFiles(dropped) {
+            const added = [];
+            const unsupported = [];
+            for (const file of dropped) {
+                const filePath = globalObject.mcdata.getDroppedFilePath(file);
+                const extension = filePath.split('.').pop().toLowerCase();
+                if (FILE_EXTENSIONS.includes(extension)) {
+                    added.push({ path: filePath, size: file.size });
+                } else {
+                    unsupported.push(file.name);
+                }
+            }
+            if (unsupported.length > 0) {
+                toast(
+                    'Not added, only CSV, TSV and JSON files can be imported: ' +
+                        unsupported.join(', '),
+                    'warn',
+                    8000,
+                );
+            }
+            if (added.length === 0) {
+                return;
+            }
+            if (!FILE_TYPES.has(typePicker.value)) {
+                const type = await askFileType(added.length);
+                if (!type) {
+                    return;
+                }
+                typePicker.value = type;
+            }
+            files.addFiles(added);
+        }
+        globalObject.McFileDrop.install({
+            // The router hides the container of every screen that is not open.
+            isActive: () => !container.hidden && !document.querySelector('dialog[open]'),
+            onFiles: addDroppedFiles,
+        });
 
         const writeMode = select(
             [
@@ -228,9 +330,9 @@
          * @returns {void}
          */
         function applyMode() {
-            const mode = modeSelect.value;
+            const mode = typePicker.value;
             const isCross = mode === 'crossApi' || mode === 'crossFile';
-            const isUsesFiles = mode === 'singleFile' || mode === 'crossFile';
+            const isUsesFiles = FILE_TYPES.has(mode);
             const isUsesDe = mode === 'singleDe' || mode === 'crossApi';
 
             targetPicker.element.style.display = isCross ? 'none' : '';
@@ -240,7 +342,7 @@
             filesField.style.display = isUsesFiles ? '' : 'none';
             skipEmptyLines.wrap.style.display = mode === 'crossApi' ? 'none' : '';
         }
-        modeSelect.addEventListener('change', () => {
+        typePicker.onChange(() => {
             deSelector.invalidate();
             applyMode();
         });
@@ -287,7 +389,7 @@
          * @returns {object} structured McdataJob
          */
         function buildJob() {
-            const mode = modeSelect.value;
+            const mode = typePicker.value;
             const projectRoot = globalObject.McState.get().projectRoot;
             /**
              * @type {Record<string, unknown>}
@@ -356,7 +458,7 @@
         optionsRow.append(backup.wrap, clear.wrap, skipEmptyLines.wrap, debug.wrap);
 
         root.append(
-            modeField,
+            typePicker.element,
             fromPicker.element,
             targetPicker.element,
             targetsField,

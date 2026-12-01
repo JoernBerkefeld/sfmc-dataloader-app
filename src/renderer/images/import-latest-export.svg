@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 88" width="176" height="88">
+    <path d="M12 28a4 4 0 0 1 4-4h14l6 7h24a4 4 0 0 1 4 4v27a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="#4a3d1b" stroke="#d7ba7d" stroke-width="2" />
+    <circle cx="38" cy="49" r="10" fill="none" stroke="#e0e0e0" stroke-width="2" />
+    <path d="M38 43v6l4 3" fill="none" stroke="#e0e0e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M78 44h22" stroke="#e0e0e0" stroke-width="3" stroke-linecap="round" />
+    <path d="M94 37l8 7-8 7" fill="none" stroke="#e0e0e0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="116" y="26" width="44" height="36" rx="6" fill="#12384d" stroke="#4fc1ff" stroke-width="2" />
+    <text x="138" y="48.68" fill="#e0e0e0" font-size="13" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle">BU</text>
+</svg>

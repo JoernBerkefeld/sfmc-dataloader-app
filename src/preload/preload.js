@@ -1,6 +1,6 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // NOTE: a sandboxed preload (webPreferences.sandbox = true) can only `require`
 // the `electron` module and Node built-ins — never a local file such as
@@ -76,6 +76,12 @@ const api = {
      * sizes (empty if cancelled); size is 0 when the file could not be stat'd
      */
     chooseFiles: (options) => ipcRenderer.invoke(CHANNELS.DIALOG_OPEN_FILES, options),
+
+    /**
+     * @param {File} file - file dropped by the user
+     * @returns {string} absolute path, or an empty string when it is not a file on disk
+     */
+    getDroppedFilePath: (file) => webUtils.getPathForFile(file),
 
     /**
      * @param {string} targetPath

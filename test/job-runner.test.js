@@ -568,8 +568,110 @@ test('nonzero unverified completion never displays success', async () => {
     assert.equal(outcome.ok, false);
     assert.equal(outcome.exitCode, 1);
     const status = runner.element.children.find((node) => node.className === 'job-status muted');
-    assert.equal(status.textContent, 'Finished with exit code 1.');
+    assert.equal(status.textContent, 'Finished with errors.');
     assert.equal(runner.isRunning, false);
+});
+
+/**
+ * @param {any} runner
+ * @param {'problem'|'completed'} kind
+ * @returns {string[] | undefined} shown results, or undefined while the area is hidden
+ */
+function shownOutcome(runner, kind) {
+    const area = runner.element.children.find((node) =>
+        node.className.includes('job-outcome-' + kind),
+    );
+    const list = area.children.find((node) => node.tagName === 'ul');
+    return area.hidden ? undefined : Array.from(list.children, (item) => item.textContent);
+}
+
+test('problems and completed imports are shown live in separate areas', async () => {
+    const { runner, mcdata } = loadJobRunner();
+    const pending = runner.start({ kind: 'import' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(shownOutcome(runner, 'problem'), undefined);
+    assert.equal(shownOutcome(runner, 'completed'), undefined);
+    const emit = (level, line) => mcdata.emit('log', { jobId: 'job-1', level, line });
+    // Longer than the log panel keeps: the start of the result must survive.
+    const missing = 'C/B DE "Missing" was skipped' + '.'.repeat(5000);
+    emit('error', '17:39:40 error: Import problem: ' + missing);
+    assert.deepEqual(shownOutcome(runner, 'problem'), [missing]);
+    assert.equal(shownOutcome(runner, 'completed'), undefined);
+    emit('info', '5:39:41 PM info: Import completed: C/B DE "A" (1 rows)');
+    emit('info', '17:39:42 info: Total imports completed: 1');
+    emit('error', '17:39:42 error: Total import problems: 1');
+    mcdata.emit('complete', { jobId: 'job-1', exitCode: 1 });
+    await pending;
+    assert.deepEqual(shownOutcome(runner, 'problem'), [missing]);
+    assert.deepEqual(shownOutcome(runner, 'completed'), ['C/B DE "A" (1 rows)']);
+
+    const next = runner.start({ kind: 'import' });
+    assert.equal(shownOutcome(runner, 'problem'), undefined);
+    assert.equal(shownOutcome(runner, 'completed'), undefined);
+    await new Promise((resolve) => setImmediate(resolve));
+    mcdata.emit('complete', { jobId: 'job-1', exitCode: 0 });
+    await next;
+    assert.equal(shownOutcome(runner, 'problem'), undefined);
+});
+
+for (const ending of ['error', 'cancel']) {
+    test(`earlier results stay visible after ${ending}`, async () => {
+        const { runner, mcdata } = loadJobRunner();
+        const pending = runner.start({ kind: 'import' });
+        await new Promise((resolve) => setImmediate(resolve));
+        for (const [level, text] of [
+            ['error', 'Import problem: missing key'],
+            ['info', 'Import completed: first'],
+        ]) {
+            mcdata.emit('log', { jobId: 'job-1', level, line: `17:39:40 ${level}: ${text}` });
+        }
+        mcdata.emit(
+            ending === 'error' ? 'error' : 'complete',
+            ending === 'error'
+                ? { jobId: 'job-1', message: 'Backup failed' }
+                : { jobId: 'job-1', cancelled: true },
+        );
+        await pending;
+        assert.deepEqual(
+            shownOutcome(runner, 'problem'),
+            ending === 'error' ? ['missing key', 'Backup failed'] : ['missing key'],
+        );
+        assert.deepEqual(shownOutcome(runner, 'completed'), ['first']);
+    });
+}
+
+test('a failed job without result lines shows its last error with all line breaks', async () => {
+    const { runner, mcdata } = loadJobRunner();
+    const pending = runner.start({ kind: 'import' });
+    await new Promise((resolve) => setImmediate(resolve));
+    mcdata.emit('log', {
+        jobId: 'job-1',
+        level: 'error',
+        line: '17:39:40 error: Import stopped: not all files are saved as UTF-8.\n  - "a.csv"',
+    });
+    mcdata.emit('log', { jobId: 'job-1', level: 'info', line: '17:39:41 info: later' });
+    mcdata.emit('complete', { jobId: 'job-1', exitCode: 1 });
+    await pending;
+    assert.deepEqual(shownOutcome(runner, 'problem'), [
+        'Import stopped: not all files are saved as UTF-8.\n  - "a.csv"',
+    ]);
+});
+
+test('results that arrive during startup survive when old output is dropped', async () => {
+    const { runner, mcdata } = loadJobRunner();
+    const pending = runner.start({ kind: 'import' });
+    mcdata.emit('log', {
+        jobId: 'job-1',
+        level: 'error',
+        line: '17:39:40 error: Import problem: early',
+    });
+    for (let index = 0; index < 1000; index++) {
+        mcdata.emit('log', { jobId: 'job-1', level: 'info', line: String(index) });
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(shownOutcome(runner, 'problem'), ['early']);
+    mcdata.emit('complete', { jobId: 'job-1', exitCode: 1 });
+    await pending;
 });
 
 test('start() marks the runner running and enables the cancel button', async () => {

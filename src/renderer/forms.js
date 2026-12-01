@@ -122,6 +122,7 @@
      *   wrap: HTMLElement,
      *   getFiles: () => string[],
      *   getSizedFiles: () => { path: string, size: number }[],
+     *   addFiles: (added: { path: string, size: number }[]) => void,
      * }}
      */
     function filePicker(options) {
@@ -188,6 +189,12 @@
             wrap,
             getFiles: () => files.map((file) => file.path),
             getSizedFiles: () => [...files],
+            // Keeps the current selection; a file that is already selected is updated.
+            addFiles: (added) => {
+                const byPath = new Map([...files, ...added].map((file) => [file.path, file]));
+                files = byPath.values().toArray();
+                renderFiles();
+            },
         };
     }
 

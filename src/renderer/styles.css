@@ -384,6 +384,108 @@ textarea:focus {
     width: auto;
 }
 
+/* --- import type cards & file drop ---------------------------------------- */
+.type-picker {
+    border: none;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.type-picker legend {
+    padding: 0;
+    margin-bottom: 6px;
+}
+
+.type-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+/* Only reached by zooming in: the window cannot be made this narrow. */
+@media (width < 560px) {
+    .type-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.type-card {
+    position: relative;
+    display: block;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    background: var(--bg-elev);
+    color: var(--fg);
+    text-align: center;
+    cursor: pointer;
+}
+
+.type-card:hover {
+    border-color: var(--muted);
+}
+
+.type-card:has(input:checked) {
+    border-color: #4fc1ff;
+    background: #12384d;
+}
+
+.type-card:has(input:focus-visible) {
+    outline: 2px solid var(--fg);
+    outline-offset: 3px;
+}
+
+/* Still focusable; the whole card shows the selection. */
+.type-card input {
+    position: absolute;
+    opacity: 0;
+}
+
+.type-card-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.type-card-image {
+    height: 80px;
+    width: auto;
+}
+
+.type-card-title {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.type-card:has(input:checked) .type-card-text {
+    color: var(--fg);
+}
+
+.modal.type-dialog {
+    max-width: 620px;
+}
+
+.drop-overlay {
+    position: fixed;
+    inset: 8px;
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px dashed #4fc1ff;
+    border-radius: 12px;
+    background: rgb(18 56 77 / 90%);
+    font-size: 20px;
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.drop-overlay[hidden] {
+    display: none;
+}
+
 /* --- job runner ---------------------------------------------------------- */
 .job-runner {
     margin-top: 8px;
@@ -429,6 +531,46 @@ textarea:focus {
 
 .job-status.error {
     color: #f48771;
+}
+
+.job-outcome {
+    border: 1px solid var(--border);
+    border-left-width: 4px;
+    border-radius: 4px;
+    background: var(--bg-elev);
+    padding: 10px 14px;
+    max-height: 320px;
+    overflow: auto;
+}
+
+.job-outcome-problem {
+    border-left-color: #f48771;
+}
+
+.job-outcome-completed {
+    border-left-color: var(--ok);
+}
+
+.job-outcome h3 {
+    margin: 0 0 6px;
+    font-size: 13px;
+}
+
+.job-outcome-problem h3 {
+    color: #f48771;
+}
+
+.job-outcome-completed h3 {
+    color: #4ec97b;
+}
+
+.job-outcome ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .job-controls {
