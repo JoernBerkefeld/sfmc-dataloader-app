@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.10.0] — 2026-12-02
+
+Adopts [sfmc-dataloader 4.2.0](https://github.com/JoernBerkefeld/sfmc-dataloader/releases/tag/v4.2.0), replacing loader 4.1.0 resolved by app 0.9.0's tagged lockfile. Parser 5.0.0 is unchanged. There are no intermediate loader releases in this interval. The loader runs in-process in the app worker; no external CLI is used.
+
+### Added
+
+- The **Import** screen shows the four import types as cards, each with a picture and a short explanation.
+- While the **Import** screen is open, you can drop CSV, TSV and JSON files anywhere in the window. They are added to your selection.
+- If the selected import type does not use files, the app asks where you want to import the dropped files: into one or into several Business Units.
+- **What did not work** and **What worked** are separate areas above the log. They stay visible if an import stops early or is cancelled.
+
+### Changed
+
+- A Data Extension key that does not exist is skipped and reported before backup and clear. The other imports of the same run still happen.
+- Files that are not valid UTF-8 are rejected before anything is changed. The message advises you to export the file again and not to open it in Excel before importing.
+
+### Fixed
+
+- A request that finished with row errors is now shown as a problem, with the reason for each failed row.
+- If an import fails after the old rows were already deleted, the message says so.
+- Cross-BU imports handle a target or key that is named more than once only once.
+
+See the [complete loader 4.1.0–4.2.0 changes](https://github.com/JoernBerkefeld/sfmc-dataloader/compare/v4.1.0...v4.2.0) for optional upstream detail.
+
 ## [0.9.0] — 2026-11-05
 
 Adopts [sfmc-dataloader 4.1.0](https://github.com/JoernBerkefeld/sfmc-dataloader/releases/tag/v4.1.0), replacing loader 4.0.0 resolved by app 0.8.1's tagged lockfile. Parser 5.0.0 is unchanged. There are no intermediate loader releases in this interval. The loader runs in-process in the app worker; no external CLI is used.

@@ -90,8 +90,8 @@ types are not added, and the app names them.
 
 When a job runs, **What did not work** and **What worked** are separate areas above the
 log. They fill while the import runs and stay visible if it stops early or is
-cancelled. The separate list of successful imports, the check for missing Data
-Extensions and the UTF-8 check need a loader version newer than 4.1.0.
+cancelled. App 0.10.0 ships the separate list of successful imports, the check for
+missing Data Extensions and the UTF-8 check with loader 4.2.0.
 
 File imports show every selected file with **Remove** and **Clear files** controls.
 Dropped files are added to the selection, without duplicates. Browsing replaces the
@@ -266,8 +266,8 @@ argv.
 ### Development
 
 Use Node.js `^22.22.2 || >=24.15.0` for development. The app bundles
-`sfmc-dataloader` `^4.1.0` (lockfile version 4.1.0, parser 5.0.0) in app
-0.9.0; app 0.8.1 resolved loader 4.0.0/parser 5.0.0.
+`sfmc-dataloader` `^4.2.0` (lockfile version 4.2.0, parser 5.0.0) in app
+0.10.0; app 0.9.0 resolved loader 4.1.0/parser 5.0.0.
 There are no intermediate loader releases, and the parser is unchanged. Installed
 desktop apps need no separate Node.js install.
 The loader preserves unsuccessful/unverified import outcomes and rejects

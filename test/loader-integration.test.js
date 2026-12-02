@@ -109,8 +109,8 @@ test('adopted package-root public API lists connections without reading auth', a
         `loader ${identity.version}; entry ${entry}; public API ${typeof dl.loadPublicProjectConfig}`,
     );
     if (!process.env.SFMC_DATALOADER_FIXTURE) {
-        assert.equal(require('../package.json').dependencies['sfmc-dataloader'], '^4.1.0');
-        assert.equal(identity.version, '4.1.0');
+        assert.equal(require('../package.json').dependencies['sfmc-dataloader'], '^4.2.0');
+        assert.equal(identity.version, '4.2.0');
         assert.equal(
             require('../package-lock.json').packages['node_modules/@joern.berkefeld/csv-parser']
                 .version,
