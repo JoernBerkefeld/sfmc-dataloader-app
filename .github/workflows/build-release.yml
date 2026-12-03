@@ -139,6 +139,18 @@ jobs:
             - name: Refresh packaging manifests
               run: node scripts/update-packaging-manifests.mjs --version "${{ github.event.release.tag_name }}"
 
+            # The pre-commit hook runs the whole test suite, Electron tests included,
+            # so this job needs the same Electron setup and display as the build job.
+            - name: Initialize Electron before the pre-commit tests
+              run: node -e "console.log(require('electron'))"
+            - name: Configure Linux Electron sandbox for the pre-commit tests
+              shell: bash
+              run: |
+                  electron_path=$(node -p "require('electron')")
+                  sandbox_path="$(dirname "$electron_path")/chrome-sandbox"
+                  sudo chown root:root "$sandbox_path"
+                  sudo chmod 4755 "$sandbox_path"
+
             - name: Commit refreshed manifests
               run: |
                   if git diff --quiet -- packaging; then
@@ -148,5 +160,5 @@ jobs:
                   git config user.name 'github-actions[bot]'
                   git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
                   git add packaging
-                  git commit -m "chore: refresh packaging manifests for ${{ github.event.release.tag_name }}"
+                  xvfb-run -a git commit -m "chore: refresh packaging manifests for ${{ github.event.release.tag_name }}"
                   git push origin main

@@ -145,6 +145,16 @@ test('manifest refresh installs its YAML dependency before running the packaging
     assert.ok(setup !== -1 && install > setup && refresh > install);
 });
 
+test('manifest refresh commits with the Electron setup its pre-commit tests need', () => {
+    const refreshJob = releaseWorkflow.split('    update-manifests:', 2)[1];
+    const initialize = refreshJob.indexOf('run: node -e "console.log(require(\'electron\'))"');
+    const sandbox = refreshJob.indexOf('sudo chmod 4755 "$sandbox_path"');
+    const commit = refreshJob.indexOf('xvfb-run -a git commit -m');
+    assert.ok(initialize > refreshJob.indexOf('run: npm ci --no-workspaces'));
+    assert.ok(sandbox > initialize && commit > sandbox);
+    assert.doesNotMatch(refreshJob, /SKIP_HOOKS|--no-verify/);
+});
+
 test('Linux CI initializes Electron and configures its sandbox before Xvfb tests', () => {
     const steps = workflow.split(/^ {12}- /m).slice(1);
     const install = steps.findIndex((step) => step.includes('run: npm ci --no-workspaces'));

@@ -4,12 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parse } = require('yaml');
+const { parse, parseDocument } = require('yaml');
 
-const locale = fs.readFileSync(
-    path.join(__dirname, '../packaging/winget/JoernBerkefeld.SFMCDataLoader.locale.en-US.yaml'),
-    'utf8',
+// The release workflow rewrites the seed's version and release notes after every
+// release, so the tests start from the seed with both reset to a fixed state.
+const seed = parseDocument(
+    fs.readFileSync(
+        path.join(__dirname, '../packaging/winget/JoernBerkefeld.SFMCDataLoader.locale.en-US.yaml'),
+        'utf8',
+    ),
 );
+seed.set('PackageVersion', '0.8.1');
+seed.delete('ReleaseNotes');
+seed.delete('ReleaseNotesUrl');
+const locale = seed.toString({ lineWidth: 0 });
 const changelog = fs.readFileSync(path.join(__dirname, '../CHANGELOG.md'), 'utf8');
 
 test('WinGet enriches the requested version, not newest or previous notes', async () => {
